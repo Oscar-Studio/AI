@@ -109,7 +109,7 @@ svg { flex: none; vertical-align: middle; }
 .feature-list p { color: var(--muted); font-size: .9rem; line-height: 1.55; }
 .landing footer { display: flex; justify-content: space-between; gap: .5rem; padding: 1.6rem 0; color: var(--muted); font-size: .82rem; }
 
-.chat-workspace { display: grid; grid-template-columns: clamp(220px, 21vw, 280px) minmax(0, 1fr); height: calc(100dvh - var(--header)); min-height: 320px; background: var(--canvas); }
+.chat-workspace { display: grid; grid-template-columns: clamp(220px, 21vw, 280px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: calc(100dvh - var(--header)); min-height: 320px; background: var(--canvas); }
 .chat-sidebar { padding: 1.15rem; border-right: 1px solid var(--line); background: var(--raised); overflow-y: auto; }
 .chat-sidebar h2, .chat-drawer h2 { margin: 1.55rem 0 .6rem; color: var(--muted); font-size: .8rem; }
 .sidebar-new { width: 100%; justify-content: start; }
