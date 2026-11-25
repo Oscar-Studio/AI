@@ -48,7 +48,8 @@ export const MODEL_CONFIG: Record<string, { name: string; models: Model[] }> = {
         name: 'Tencent',
         models: [
             { id: 'tencent/hy3', name: 'Hy3', premium: true },
-            { id: 'tencent/hy4', name: 'Hy4', premium: true, attachments: ['image'] }
+            { id: 'tencent/hy4', name: 'Hy4', premium: true, attachments: ['image'] },
+            { id: 'tencent/hy4-flash', name: 'Hy4-Flash', attachments: ['image'] }
         ]
     },
     xai: {
