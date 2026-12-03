@@ -29,6 +29,13 @@ export const MODEL_CONFIG: Record<string, { name: string; models: Model[] }> = {
             { id: 'qwen/qwen3.8-27b',   name: 'Qwen3.8 27B',   attachments: ['image'], premium: true }
         ]
     },
+    gemini: {
+        name: 'Gemini',
+        models: [
+            { id: 'gemini-4-hydrogen', name: '4 Hydrogen', premium: true },
+            { id: 'gemini-4-neon', name: '4 Neon', premium: true }
+        ]
+    },
     zai: {
         name: 'GLM',
         models: [
