@@ -138,10 +138,10 @@ svg { flex: none; vertical-align: middle; }
 .message.user { align-self: end; max-width: min(90%, 42rem); background: var(--raised); border-radius: 14px; padding: .8rem 1rem; }
 .message-label { color: var(--muted); font: 650 .72rem var(--mono); margin-bottom: .45rem; }
 .message .notice { margin-top: .4rem; font-size: .88rem; }
-.plain-message, .reasoning p { white-space: pre-wrap; }
+.plain-message { white-space: pre-wrap; }
 .reasoning { margin-bottom: .65rem; padding: .45rem .7rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: .9rem; }
 .reasoning summary { cursor: pointer; }
-.reasoning p { margin-top: .55rem; }
+.reasoning .markdown { margin-top: .55rem; }
 .markdown p { margin-bottom: .75em; }
 .markdown pre { position: relative; overflow: auto; padding: 2.2rem .85rem .85rem; }
 .markdown code, .markdown pre { background: var(--raised); border-radius: 5px; font-family: var(--mono); }

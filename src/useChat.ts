@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError, errorMessage, json, payload, sessionsPath } from './api'
-import { MODEL_CONFIG, defaultModel, modelPreference, type Model, type Preference } from './models'
+import { acceptsAttachment, MODEL_CONFIG, defaultModel, modelPreference, type Model, type Preference } from './models'
 import { readEvents } from './sse'
 
 export type Attachment = { type: 'image' | 'audio'; name: string; url: string }
@@ -34,9 +34,14 @@ function initialPreference(): Preference {
   } catch { return fallback }
 }
 
-function toModelMessage(message: Message, supported: Model['attachments']) {
+export function acceptsSavedAttachment(model: Model | undefined, { type, url }: Attachment) {
+  const mimeType = /^data:([^;,]+)/.exec(url)?.[1] ?? type + '/'
+  return mimeType.startsWith(type + '/') && acceptsAttachment(model, mimeType)
+}
+
+function toModelMessage(message: Message, model: Model | undefined) {
   const { role, content } = message
-  const attachments = message.attachments?.filter(({ type }) => supported?.includes(type))
+  const attachments = message.attachments?.filter((attachment) => acceptsSavedAttachment(model, attachment))
   if (!attachments?.length) return { role, content }
   const parts = attachments.map(({ type, url }) => type === 'image'
     ? { type: 'image_url', image_url: { url } } : { type: 'audio', audio_url: { url } })
@@ -201,13 +206,14 @@ export function useChat(token: string | null) {
         content += event.content ?? ''
         reasoning += event.reasoning ?? ''
       } else if (event.type === 'end') {
-        if (!['stop', 'length', 'completed'].includes(event.reason ?? 'stop')) {
-          patchMessage(message.id, { notice: '生成已结束，重新打开会话可查看保存的内容。' }, ctrl)
-        }
+        const notice = event.reason === 'client-disconnect' ? '本次回答因连接断开而中断。'
+          : event.reason === 'idle-or-upstream' ? '模型长时间未响应，回答已中断。'
+            : !['stop', 'length', 'completed'].includes(event.reason ?? 'stop') ? '生成已结束，重新打开会话可查看保存的内容。' : undefined
+        if (notice) patchMessage(message.id, { notice }, ctrl)
         return
       }
       patchMessage(message.id, {
-        content, reasoning, ...(event.type === 'stale' && { notice: '本次回答因服务重启中断。' }),
+        content, reasoning, ...(event.type === 'stale' && { notice: '本次回答中断，已保留生成的内容。' }),
       }, ctrl)
       if (event.type === 'stale') return
     }
@@ -223,8 +229,8 @@ export function useChat(token: string | null) {
     const ctrl = start('send')
     const user: Message = { id: crypto.randomUUID(), role: 'user', content, attachments }
     const assistant: Message = { id: crypto.randomUUID(), role: 'assistant', content: '', pending: true }
-    const supported = (selected.provider === 'free' ? free : MODEL_CONFIG[selected.provider].models)
-      .find((model) => model.id === selected.modelId)?.attachments
+    const model = (selected.provider === 'free' ? free : MODEL_CONFIG[selected.provider].models)
+      .find((model) => model.id === selected.modelId)
     const history = [...messages.filter((message) => !message.pending && (message.role !== 'assistant' || message.content)), user]
     setMessages([...history, assistant])
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -263,7 +269,7 @@ export function useChat(token: string | null) {
       resetIdle()
       const response = await api('/chat', {
         ...payload('POST', {
-          model: selected.modelId, messages: history.map((message) => toModelMessage(message, supported)), stream: true,
+          model: selected.modelId, messages: history.map((message) => toModelMessage(message, model)), stream: true,
           sessionId: activeSession.id, ...(selected.provider !== 'minimax' && { thinking: selected.thinking }),
         }),
         signal: ctrl.signal,

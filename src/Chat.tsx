@@ -5,8 +5,8 @@ import { marked } from 'marked'
 import renderMath from 'katex/contrib/auto-render'
 import 'katex/dist/katex.min.css'
 import { authUrl, errorMessage, getToken, readFile } from './api'
-import { MODEL_CONFIG, modelPreference } from './models'
-import { useChat, type Attachment, type Message, type Session } from './useChat'
+import { acceptsAttachment, MODEL_CONFIG, modelPreference } from './models'
+import { acceptsSavedAttachment, useChat, type Attachment, type Message, type Session } from './useChat'
 import { useVoiceInput } from './useVoiceInput'
 
 function Markdown({ content }: { content: string }) {
@@ -46,11 +46,14 @@ function ChatMessage({ message }: { message: Message }) {
   const assistant = message.role === 'assistant'
   return <article className={`message ${message.role}`}>
     <p className="message-label">{assistant ? 'AI Studio' : message.role === 'system' ? '系统' : '你'}</p>
-    {message.reasoning && <details className="reasoning"><summary>{message.pending ? '思考中' : '查看思考过程'}</summary><p>{message.reasoning}</p></details>}
+    {message.reasoning && <details className="reasoning" open={message.pending}>
+      <summary>{message.pending ? '思考中' : '查看思考过程'}</summary>
+      <Markdown content={message.reasoning} />
+    </details>}
     {assistant ? <Markdown content={message.content} /> : <div className="plain-message">{message.content}</div>}
     {!!message.attachments?.length && <div className="attachments">{message.attachments.map((attachment, i) =>
       <AttachmentView key={i} attachment={attachment} />)}</div>}
-    {message.pending && !message.content && <p role="status" className="muted">正在生成…</p>}
+    {message.pending && !message.reasoning && !message.content && <p role="status" className="muted">正在生成…</p>}
     {message.notice && <p role="status" className="notice">{message.notice}</p>}
     {message.tokens !== undefined && message.tokens > 0 && <small className="muted">{message.tokens.toLocaleString()} tokens</small>}
   </article>
@@ -178,8 +181,7 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
 
   async function addFiles(files: FileList | null) {
     if (!files?.length || reading) return
-    const supported = Array.from(files).filter((file) =>
-      selectedModel?.attachments?.some((type) => file.type.startsWith(type + '/')))
+    const supported = Array.from(files).filter((file) => acceptsAttachment(selectedModel, file.type))
     if (!supported.length) { chat.setError('当前模型不支持所选附件类型。'); return }
     const version = ++uploadVersion.current
     setReading(true)
@@ -203,7 +205,7 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
       return
     }
     follow.current = true
-    void chat.send(draft.trim(), attachments.filter(({ type }) => selectedModel?.attachments?.includes(type)))
+    void chat.send(draft.trim(), attachments.filter((attachment) => acceptsSavedAttachment(selectedModel, attachment)))
     setDraft('')
     resetAttachments()
   }
@@ -314,9 +316,9 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
               onChange={(event) => {
                 const next = modelPreference(event.target.value, chat.preference.thinking, chat.free)
                 chat.setPreference(next)
-                const supported = (next.provider === 'free' ? chat.free : MODEL_CONFIG[next.provider].models)
-                  .find((model) => model.id === next.modelId)?.attachments
-                if (attachments.some(({ type }) => !supported?.includes(type))) resetAttachments()
+                const model = (next.provider === 'free' ? chat.free : MODEL_CONFIG[next.provider].models)
+                  .find((model) => model.id === next.modelId)
+                if (attachments.some((attachment) => !acceptsSavedAttachment(model, attachment))) resetAttachments()
               }}>
               {!chat.preferenceReady && <option value={chat.preference.modelId}>正在读取模型…</option>}
               {Object.entries(MODEL_CONFIG).filter(([provider]) => provider !== 'free').map(([provider, group]) =>
@@ -324,7 +326,8 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
               {!!chat.free.length && <optgroup label="免费模型">{chat.free.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}</optgroup>}
             </select>
             {Boolean(selectedModel?.attachments?.length) && <button className="icon-button" type="button" title="添加附件" aria-label="添加附件" disabled={reading} onClick={() => fileInput.current?.click()}><Paperclip size={18} /></button>}
-            <input type="file" accept={selectedModel?.attachments?.map((type) => type + '/*').join(',')} multiple hidden ref={fileInput} onChange={(event) => {
+            <input type="file" accept={selectedModel?.attachments?.flatMap((type) =>
+              type === 'audio' && selectedModel.audioMimeTypes ? selectedModel.audioMimeTypes : [type + '/*']).join(',')} multiple hidden ref={fileInput} onChange={(event) => {
               void addFiles(event.currentTarget.files)
               event.currentTarget.value = ''
             }} />

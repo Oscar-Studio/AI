@@ -1,5 +1,12 @@
-export type Model = { id: string; name: string; attachments?: ('image' | 'audio')[]; think?: boolean; premium?: boolean }
+export type Model = { id: string; name: string; attachments?: ('image' | 'audio')[]; audioMimeTypes?: string[]; think?: boolean; premium?: boolean }
 export type Preference = { provider: string; modelId: string; thinking: boolean }
+
+const geminiAudioMimeTypes = ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/wave', 'audio/x-wav', 'audio/vnd.wave']
+
+export function acceptsAttachment(model: Model | undefined, mimeType: string) {
+    return model?.attachments?.some((type) =>
+        mimeType.startsWith(type + '/') && (type !== 'audio' || !model.audioMimeTypes || model.audioMimeTypes.includes(mimeType)))
+}
 
 export const MODEL_CONFIG: Record<string, { name: string; models: Model[] }> = {
     deepseek: {
@@ -32,8 +39,8 @@ export const MODEL_CONFIG: Record<string, { name: string; models: Model[] }> = {
     gemini: {
         name: 'Gemini',
         models: [
-            { id: 'gemini-4-hydrogen', name: '4 Hydrogen', premium: true },
-            { id: 'gemini-4-neon', name: '4 Neon', premium: true }
+            { id: 'gemini-4-hydrogen', name: '4 Hydrogen', attachments: ['image', 'audio'], audioMimeTypes: geminiAudioMimeTypes, premium: true },
+            { id: 'gemini-4-neon', name: '4 Neon', attachments: ['image', 'audio'], audioMimeTypes: geminiAudioMimeTypes, premium: true }
         ]
     },
     zai: {
