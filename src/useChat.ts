@@ -10,21 +10,16 @@ export type Message = {
 }
 export type Session = { id: number; title: string; pinned: number; provider?: string; model_id?: string; total_tokens?: number }
 type SavedMessage = Omit<Message, 'id' | 'attachments'> & {
-  id: number; attachments?: Attachment[] | string; is_in_progress?: number; input_tokens?: number; output_tokens?: number
+  id: number | string; attachments?: Attachment[] | string; is_in_progress?: number; input_tokens?: number; output_tokens?: number
 }
 type SessionData = { session: Session; messages: SavedMessage[] }
-type LiveFrame = { type: 'replay' | 'delta' | 'end' | 'stale'; text?: string; reasoning?: string; content?: string; reason?: string }
-type Usage = { input_tokens?: number; output_tokens?: number; total_tokens?: number }
-type ChatFrame = Usage & {
-  _type?: string; message?: string; usage?: Usage
-  choices?: { finish_reason?: string; delta?: {
-    content?: string; reasoning?: string; reasoning_content?: string; thinking?: string; thought?: string
-    reasoning_details?: { text?: string; type?: string }[]
-  } }[]
-}
+type LiveFrame =
+  | { type: 'replay'; text: string; reasoning: string; messageId: number | string }
+  | { type: 'delta'; content: string; reasoning: string }
+  | { type: 'end'; messageId: number | string; notice?: string; tokens?: number }
+type Generation = { sessionId: number; messageId: string }
 
 const storageKey = 'ai_studio_state'
-const idleLimit = 300_000
 const fallback: Preference = { provider: 'deepseek', modelId: defaultModel, thinking: true }
 
 function initialPreference(): Preference {
@@ -70,6 +65,8 @@ export function useChat(token: string | null) {
   const [quota, setQuota] = useState<number | null>(null)
   const [operation, setOperation] = useState<'send' | 'open' | 'replay' | null>(null)
   const [error, setError] = useState('')
+  const [generation, setGeneration] = useState<Generation | null>(null)
+  const [stopping, setStopping] = useState(false)
   const request = useRef<AbortController | null>(null)
   const lifetime = useRef<AbortController | null>(null)
   const listVersion = useRef(0)
@@ -130,6 +127,8 @@ export function useChat(token: string | null) {
     request.current?.abort()
     request.current = null
     setOperation(null)
+    setGeneration(null)
+    setStopping(false)
     setSession(null)
     setMessages([])
     setError('')
@@ -141,6 +140,8 @@ export function useChat(token: string | null) {
     const ctrl = new AbortController()
     request.current = ctrl
     setOperation(kind)
+    setGeneration(null)
+    setStopping(false)
     setError('')
     return ctrl
   }
@@ -172,56 +173,102 @@ export function useChat(token: string | null) {
       setMessages(loaded)
       const pending = [...loaded].reverse().find((item) => item.pending && item.role === 'assistant')
       if (!pending) return
-      setOperation('replay')
-      try {
-        await replay(id, pending, ctrl)
-      } catch (error) {
-        if (ctrl.signal.aborted) throw error
-        if (!(error instanceof ApiError && error.status === 404)) {
-          // A subscriber can reconnect without creating a second generation.
-          try { await replay(id, pending, ctrl); return } catch { /* Refresh persisted content below. */ }
-        }
-        if (ctrl.signal.aborted) return
-        const latest = await json<SessionData>(`${sessionsPath}/${id}`, { signal: ctrl.signal })
-        if (!ctrl.signal.aborted) setMessages(latest.messages.map(fromSaved).map((item) =>
-          item.pending ? { ...item, pending: false, notice: '连接已断开，可重新打开此会话。' } : item))
-      } finally {
-        patchMessage(pending.id, { pending: false }, ctrl)
-      }
+      await watch(id, pending.id, ctrl)
     } catch (error) {
       if (request.current === ctrl && !ctrl.signal.aborted) setError(errorMessage(error))
     } finally { finish(ctrl) }
   }
 
-  async function replay(id: number, message: Message, ctrl: AbortController) {
-    const response = await api(`${sessionsPath}/${id}/stream`, { signal: ctrl.signal })
+  async function watch(sessionId: number, messageId: string, ctrl: AbortController) {
+    if (ctrl.signal.aborted) return
+    setGeneration({ sessionId, messageId })
+    setOperation('replay')
+    const path = `${sessionsPath}/${sessionId}`
+
+    try {
+      let streamEnded = false
+      for (const delay of [0, 300, 1000]) {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
+        if (ctrl.signal.aborted) return
+        try {
+          await replay(path, messageId, ctrl)
+          if (!ctrl.signal.aborted) setGeneration(null)
+          return
+        } catch (error) {
+          if (ctrl.signal.aborted) return
+          if (error instanceof ApiError) {
+            if (error.status === 404) {
+              streamEnded = true
+              break
+            }
+            if (error.status < 500) throw error
+          }
+        }
+      }
+      // The generation may have committed before a subscriber could connect.
+      const latest = await json<SessionData>(path, { signal: ctrl.signal })
+      if (ctrl.signal.aborted) return
+      const target = latest.messages.find((message) => String(message.id) === messageId)
+      if (target?.is_in_progress && !streamEnded) {
+        setError('实时连接已断开，请重新打开此对话继续观看。')
+      } else {
+        setMessages(latest.messages.map(fromSaved).map((message) => message.id === messageId && message.pending
+          ? { ...message, pending: false, notice: '回答已中断，已保留最后保存的内容。' } : message))
+        setGeneration(null)
+      }
+    } finally {
+      if (!ctrl.signal.aborted) {
+        void refresh(lifetime.current?.signal)
+        void refreshQuota(lifetime.current?.signal)
+      }
+    }
+  }
+
+  async function replay(path: string, messageId: string, ctrl: AbortController) {
+    const response = await api(`${path}/stream?messageId=${encodeURIComponent(messageId)}`, { signal: ctrl.signal })
     if (!response.body) throw new Error('未收到流式响应')
-    let content = message.content
-    let reasoning = message.reasoning ?? ''
+    let content = ''
+    let reasoning = ''
     for await (const event of readEvents<LiveFrame>(response.body)) {
-      if (event.type === 'replay' || event.type === 'stale') {
-        content = event.text ?? ''
-        reasoning = event.reasoning ?? ''
+      if (event.type === 'replay') {
+        if (String(event.messageId) !== messageId) throw new Error('流式消息与对话记录不匹配')
+        content = event.text
+        reasoning = event.reasoning
       } else if (event.type === 'delta') {
-        content += event.content ?? ''
-        reasoning += event.reasoning ?? ''
+        content += event.content
+        reasoning += event.reasoning
       } else if (event.type === 'end') {
-        const notice = event.reason === 'client-disconnect' ? '本次回答因连接断开而中断。'
-          : event.reason === 'idle-or-upstream' ? '模型长时间未响应，回答已中断。'
-            : !['stop', 'length', 'completed'].includes(event.reason ?? 'stop') ? '生成已结束，重新打开会话可查看保存的内容。' : undefined
-        if (notice) patchMessage(message.id, { notice }, ctrl)
+        patchMessage(messageId, { pending: false, notice: event.notice, tokens: event.tokens }, ctrl)
         return
       }
-      patchMessage(message.id, {
-        content, reasoning, ...(event.type === 'stale' && { notice: '本次回答中断，已保留生成的内容。' }),
-      }, ctrl)
-      if (event.type === 'stale') return
+      patchMessage(messageId, { content, reasoning }, ctrl)
     }
     throw new Error('实时连接已断开')
   }
 
-  async function send(content: string, attachments: Attachment[]) {
-    if (request.current || !token || !content || !preferenceReady) return
+  async function stop() {
+    if (!generation || stopping) return
+    const { sessionId, messageId } = generation
+    const viewer = request.current
+    const signal = lifetime.current?.signal
+    setStopping(true)
+    try {
+      await json(`${sessionsPath}/${sessionId}/stream/${messageId}/stop`, { method: 'POST', signal })
+      if (!signal?.aborted && !viewer && !request.current) await loadSession(sessionId)
+    } catch (error) {
+      if (signal?.aborted || (viewer && viewer.signal.aborted)) return
+      if (error instanceof ApiError && error.status === 404) {
+        if (!viewer && !request.current) await loadSession(sessionId)
+      } else {
+        setError(errorMessage(error))
+      }
+    } finally {
+      if (!signal?.aborted && !viewer?.signal.aborted) setStopping(false)
+    }
+  }
+
+  async function send(content: string, attachments: Attachment[], onAccepted: () => void) {
+    if (request.current || generation || !token || !content || !preferenceReady) return
     if (quota !== null && quota <= 0 && selected.provider !== 'free') {
       setError('今日 Credits 已用完。可切换免费模型或明天再试。')
       return
@@ -231,87 +278,50 @@ export function useChat(token: string | null) {
     const assistant: Message = { id: crypto.randomUUID(), role: 'assistant', content: '', pending: true }
     const model = (selected.provider === 'free' ? free : MODEL_CONFIG[selected.provider].models)
       .find((model) => model.id === selected.modelId)
-    const history = [...messages.filter((message) => !message.pending && (message.role !== 'assistant' || message.content)), user]
-    setMessages([...history, assistant])
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let timedOut = false
-    let answer = ''
-    let reasoning = ''
-    let tokens: number | undefined
-    let truncated = false
-    let hasTerminalFrame = false
-    let receivedResponse = false
+    const history = messages.filter((message) => !message.pending && (message.role !== 'assistant' || message.content))
+    setMessages([...history, user, assistant])
     let activeSession = session
-    const isNew = !session
-    function resetIdle() {
-      clearTimeout(timer)
-      timer = setTimeout(() => { timedOut = true; ctrl.abort() }, idleLimit)
-    }
+    let accepted = false
+    const isNew = messages.length === 0
     try {
       if (!activeSession) {
         const { session: created } = await json<{ session: Session }>(sessionsPath, {
-          ...payload('POST', { provider: selected.provider, modelId: selected.modelId, firstUserContent: content }),
+          ...payload('POST', { provider: selected.provider, modelId: selected.modelId }),
           signal: ctrl.signal,
         })
         if (ctrl.signal.aborted) return
         activeSession = created
         setSession(created)
+        void refresh(lifetime.current?.signal)
       }
-      const path = `${sessionsPath}/${activeSession.id}`
-      await json(`${path}/messages`, {
-        ...payload('POST', { role: 'user', content, attachments: attachments.length ? attachments : undefined }),
-        signal: ctrl.signal,
-      })
-      const background = lifetime.current?.signal
-      if (isNew) void json(`${path}/generate-title`, { ...payload('POST'), signal: background })
-        .catch(() => {}).then(() => refresh(background))
-      void refresh(background)
-      resetIdle()
-      const response = await api('/chat', {
+      const { messageId, userMessageId } = await json<{ messageId: number | string; userMessageId: number | string }>('/chat', {
         ...payload('POST', {
-          model: selected.modelId, messages: history.map((message) => toModelMessage(message, model)), stream: true,
-          sessionId: activeSession.id, ...(selected.provider !== 'minimax' && { thinking: selected.thinking }),
+          model: selected.modelId, messages: history.map((message) => toModelMessage(message, model)),
+          stream: true, delivery: 'subscribe', sessionId: activeSession.id,
+          userMessage: { content, attachments: attachments.filter((item) => acceptsSavedAttachment(model, item)) },
+          ...(selected.provider !== 'minimax' && { thinking: selected.thinking }),
         }),
         signal: ctrl.signal,
       })
-      if (!response.body) throw new Error('未收到流式响应')
-      receivedResponse = true
-      for await (const frame of readEvents<ChatFrame>(response.body, resetIdle)) {
-        if (frame._type === 'error') throw new Error(frame.message || '模型响应中断')
-        const choice = frame.choices?.[0]
-        const delta = choice?.delta
-        if (delta) {
-          answer += delta.content ?? ''
-          if (selected.thinking || selected.provider === 'minimax') {
-            reasoning += delta.reasoning_content || delta.reasoning || delta.thinking || delta.thought
-              || delta.reasoning_details?.map((item) => item.text || '').join('') || ''
-          }
-        }
-        const usage = frame._type === 'usage' ? frame : frame.usage
-        if (usage) tokens = usage.total_tokens ?? ((usage.input_tokens ?? 0) + (usage.output_tokens ?? 0))
-        if (choice?.finish_reason === 'length') truncated = true
-        if (frame._type === 'usage' || choice?.finish_reason) hasTerminalFrame = true
-        patchMessage(assistant.id, { content: answer, reasoning, tokens }, ctrl)
+      if (ctrl.signal.aborted) return
+      accepted = true
+      onAccepted()
+      setMessages([...history, { ...user, id: String(userMessageId) }, { ...assistant, id: String(messageId) }])
+      const background = lifetime.current?.signal
+      if (isNew) {
+        void json(`${sessionsPath}/${activeSession.id}/generate-title`, { method: 'POST', signal: background })
+          .catch(() => {}).then(() => refresh(background))
       }
-      if (!hasTerminalFrame) throw new TypeError('实时连接已断开')
-      patchMessage(assistant.id, { pending: false, notice: truncated ? '回答达到模型输出上限。' : undefined }, ctrl)
+      await watch(activeSession.id, String(messageId), ctrl)
     } catch (error) {
-      if (receivedResponse && error instanceof TypeError && !ctrl.signal.aborted && activeSession && request.current === ctrl) {
+      if (ctrl.signal.aborted) return
+      if (!accepted && activeSession && (error instanceof TypeError || (error instanceof ApiError && error.status === 409))) {
         void loadSession(activeSession.id)
         return
       }
-      patchMessage(assistant.id, {
-        pending: false, notice: timedOut ? '模型长时间未响应，请重试。'
-          : ctrl.signal.aborted ? '已停止生成。' : errorMessage(error),
-      }, ctrl)
-    } finally {
-      clearTimeout(timer)
-      finish(ctrl)
-      if (!lifetime.current?.signal.aborted) {
-        void refresh(lifetime.current?.signal)
-        void refreshQuota(lifetime.current?.signal)
-      }
-    }
+      if (!accepted) setMessages(messages)
+      setError(errorMessage(error))
+    } finally { finish(ctrl) }
   }
 
   async function updateSession(id: number, action: 'rename' | 'pin' | 'remove', title?: string) {
@@ -331,6 +341,6 @@ export function useChat(token: string | null) {
   return {
     preference: selected, preferenceReady, setPreference, free, freeStatus, reloadFree: () => loadFree(lifetime.current?.signal),
     sessions, session, messages, quota, operation, error, setError, send, newChat, loadSession, updateSession,
-    stop: () => request.current?.abort(),
+    stop, generation, stopping,
   }
 }

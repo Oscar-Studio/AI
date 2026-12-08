@@ -199,15 +199,16 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
 
   function submit(event?: FormEvent) {
     event?.preventDefault()
-    if (!draft.trim() || chat.operation || !chat.preferenceReady || !token || reading || voice.status) return
+    if (!draft.trim() || chat.operation || chat.generation || !chat.preferenceReady || !token || reading || voice.status) return
     if (chat.quota !== null && chat.quota <= 0 && chat.preference.provider !== 'free') {
       chat.setError('今日 Credits 已用完。可切换免费模型或明天再试。')
       return
     }
     follow.current = true
-    void chat.send(draft.trim(), attachments.filter((attachment) => acceptsSavedAttachment(selectedModel, attachment)))
-    setDraft('')
-    resetAttachments()
+    void chat.send(draft.trim(), attachments.filter((attachment) => acceptsSavedAttachment(selectedModel, attachment)), () => {
+      setDraft((current) => current === draft ? '' : current)
+      setAttachments((current) => current.filter((attachment) => !attachments.includes(attachment)))
+    })
   }
 
   function showEditor(session: Session, action: 'rename' | 'remove') {
@@ -333,8 +334,8 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
             }} />
             {chat.preference.provider !== 'minimax' && <button className="think" type="button" aria-pressed={chat.preference.thinking} aria-label="深度思考"
               disabled={Boolean(chat.operation)} onClick={() => chat.setPreference({ ...chat.preference, thinking: !chat.preference.thinking })}><Sparkles size={16} /><span>深度思考</span></button>}
-            {(chat.operation === 'send' || chat.operation === 'replay') ? <button className="send" type="button"
-              aria-label={chat.operation === 'replay' ? '停止接收' : '停止生成'} onClick={chat.stop}><Square size={17} fill="currentColor" /></button>
+            {chat.generation ? <button className="send" type="button" disabled={chat.stopping}
+              aria-label="停止生成" onClick={() => void chat.stop()}><Square size={17} fill="currentColor" /></button>
               : <button className="send" type="submit" aria-label="发送" disabled={!token || !draft.trim() || reading || !!chat.operation || !chat.preferenceReady || !!voice.status}><ArrowUp size={19} /></button>}
             <button className={`icon-button voice-button${voice.status === 'recording' ? ' recording' : ''}`} type="button"
               aria-label={voice.status === 'recording' ? '结束录音并识别' : '语音输入'}

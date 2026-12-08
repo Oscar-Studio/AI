@@ -1,4 +1,4 @@
-// The chat proxy forwards provider frames, then appends its own usage frame.
+// Read JSON data frames while ignoring SSE comments and provider sentinels.
 export async function* readEvents<T>(body: ReadableStream<Uint8Array>, onChunk?: () => void) {
   const reader = body.getReader()
   const decoder = new TextDecoder()
