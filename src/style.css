@@ -61,8 +61,6 @@ svg { flex: none; vertical-align: middle; }
 .site-header nav a { padding: .55rem .75rem; color: var(--muted); text-decoration: none; border-radius: 8px; white-space: nowrap; }
 .site-header nav a:hover, .site-header nav a.current { color: var(--ink); background: var(--raised); }
 .header-actions { justify-self: end; }
-.theme-control { display: flex; align-items: center; gap: .25rem; color: var(--muted); }
-.theme-control select { padding: .42rem .25rem; background: transparent; }
 #userButtonContainer .login-register-btn,
 #userButtonContainer .user-avatar-btn { color: var(--ink); background: var(--surface); border: 1px solid var(--line); box-shadow: none; white-space: nowrap; }
 #userButtonContainer .login-register-btn::before { display: none; }
@@ -83,6 +81,8 @@ svg { flex: none; vertical-align: middle; }
 .button.primary:hover, .send:hover { background: var(--accent-hover); }
 .button.danger { border-color: var(--danger); color: var(--danger); }
 .icon-button { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; background: transparent; }
+.theme-control { width: 40px; height: 40px; flex-shrink: 0; color: var(--muted); }
+.theme-control:hover { color: var(--ink); }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem; }
 .eyebrow, .feature-index, .section-label > span {
   font: 650 .72rem/1.4 var(--mono); letter-spacing: .11em; color: var(--muted);
@@ -157,7 +157,9 @@ svg { flex: none; vertical-align: middle; }
 .composer textarea { display: block; width: 100%; min-height: 54px; resize: none; border: 0; background: transparent; padding: .38rem .3rem; }
 .composer textarea:focus-visible { outline-offset: -1px; }
 .composer-controls { display: flex; align-items: center; gap: .45rem; padding-top: .4rem; }
-.composer-controls select { min-width: 0; padding: .35rem .25rem; max-width: min(48%, 15rem); }
+.model-selectors { display: flex; align-items: center; gap: .4rem; min-width: 0; max-width: min(64%, 25rem); }
+.model-selectors select { min-width: 0; min-height: 36px; padding: .35rem .4rem; text-overflow: ellipsis; }
+.provider-select { flex-shrink: 0; }
 .composer-controls .think { display: flex; align-items: center; gap: .35rem; white-space: nowrap; }
 .think[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .send { width: 40px; height: 40px; margin-left: auto; flex-shrink: 0; display: inline-grid; place-items: center; padding: 0; }
@@ -217,8 +219,6 @@ dialog::backdrop { background: #15100c85; }
   .site-header { grid-template-columns: 1fr auto; grid-template-rows: 52px 40px; gap: 0 .65rem; padding: 0 .8rem; }
   .site-header nav { grid-row: 2; grid-column: 1 / -1; gap: .3rem; }
   .site-header nav a { padding: .4rem .7rem; }
-  .theme-control svg { display: none; }
-  .theme-control select { max-width: 6.5rem; }
   #userButtonContainer .login-register-btn { padding: .42rem .55rem; font-size: .78rem; }
   .hero { grid-template-columns: 1fr; gap: 1.6rem; padding: 2.65rem 0 1.8rem; }
   .hero-art { max-width: 32rem; }
@@ -230,6 +230,11 @@ dialog::backdrop { background: #15100c85; }
   .mobile-history { display: inline-grid; }
   .chat-header { padding: .45rem .75rem; }
   .tts-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .composer-controls { flex-wrap: wrap; }
+  .model-selectors { display: grid; grid-template-columns: minmax(6.75rem, 1fr) minmax(0, 2fr); flex: 0 0 100%; max-width: none; }
+  .model-selectors select { width: 100%; min-height: 40px; }
 }
 @media (max-width: 420px) {
   .composer-controls .think span { display: none; }

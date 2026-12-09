@@ -79,6 +79,7 @@ export default function Chat({ active }: { active: boolean }) {
 function Workspace({ token, active }: { token: string | null; active: boolean }) {
   const chat = useChat(token)
   const [draft, setDraft] = useState('')
+  const [filterByProvider, setFilterByProvider] = useState(false)
   const voice = useVoiceInput(active, (text) => {
     setDraft((current) => current && !/\s$/.test(current) ? `${current} ${text}` : current + text)
     composer.current?.focus()
@@ -97,8 +98,12 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
   const [edit, setEdit] = useState<{ session: Session; action: 'rename' | 'remove'; title: string }>()
   const [saving, setSaving] = useState(false)
   const [editError, setEditError] = useState('')
-  const selectedModel = (chat.preference.provider === 'free' ? chat.free : MODEL_CONFIG[chat.preference.provider]?.models)
-    ?.find((model) => model.id === chat.preference.modelId)
+  const providerGroups = Object.entries(MODEL_CONFIG).map(([id, { name, models }]) => id === 'free'
+    ? { id, name: '免费模型', models: chat.free }
+    : { id, name, models })
+  const selectedGroup = providerGroups.find((group) => group.id === chat.preference.provider)
+  const selectedModel = selectedGroup?.models.find((model) => model.id === chat.preference.modelId)
+  const visibleGroups = filterByProvider && selectedGroup ? [selectedGroup] : providerGroups
 
   useEffect(() => {
     if (active && follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
@@ -177,6 +182,20 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
     resetAttachments()
     follow.current = true
     void chat.loadSession(id)
+  }
+
+  function changeModel(modelId: string) {
+    const next = modelPreference(modelId, chat.preference.thinking, chat.free)
+    chat.setPreference(next)
+    const model = providerGroups.find((group) => group.id === next.provider)?.models.find((model) => model.id === next.modelId)
+    if (attachments.some((attachment) => !acceptsSavedAttachment(model, attachment))) resetAttachments()
+  }
+
+  function changeProvider(provider: string) {
+    setFilterByProvider(provider !== 'all')
+    if (provider === 'all' || provider === selectedGroup?.id) return
+    const first = providerGroups.find((group) => group.id === provider)?.models[0]
+    if (first) changeModel(first.id)
   }
 
   async function addFiles(files: FileList | null) {
@@ -313,19 +332,24 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
           </div>}
           {chat.freeStatus === 'error' && <button className="composer-retry" type="button" onClick={() => void chat.reloadFree()}>重试免费列表</button>}
           <div className="composer-controls">
-            <select aria-label="模型" value={chat.preference.modelId} disabled={Boolean(chat.operation)}
-              onChange={(event) => {
-                const next = modelPreference(event.target.value, chat.preference.thinking, chat.free)
-                chat.setPreference(next)
-                const model = (next.provider === 'free' ? chat.free : MODEL_CONFIG[next.provider].models)
-                  .find((model) => model.id === next.modelId)
-                if (attachments.some((attachment) => !acceptsSavedAttachment(model, attachment))) resetAttachments()
-              }}>
-              {!chat.preferenceReady && <option value={chat.preference.modelId}>正在读取模型…</option>}
-              {Object.entries(MODEL_CONFIG).filter(([provider]) => provider !== 'free').map(([provider, group]) =>
-                <optgroup key={provider} label={group.name}>{group.models.map((model) => <option key={model.id} value={model.id}>{group.name} · {model.name}</option>)}</optgroup>)}
-              {!!chat.free.length && <optgroup label="免费模型">{chat.free.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}</optgroup>}
-            </select>
+            <div className="model-selectors">
+              <select className="provider-select" aria-label="模型提供方" value={filterByProvider ? selectedGroup?.id ?? 'all' : 'all'}
+                disabled={Boolean(chat.operation)} onChange={(event) => changeProvider(event.target.value)}>
+                <option value="all">全部</option>
+                {providerGroups.map(({ id, name, models }) =>
+                  <option key={id} value={id} disabled={!models.length}>{name}</option>)}
+              </select>
+              <select className="model-select" aria-label="模型" value={chat.preference.modelId} disabled={Boolean(chat.operation)}
+                title={selectedModel?.name} onChange={(event) => changeModel(event.target.value)}>
+                {!chat.preferenceReady && <option value={chat.preference.modelId}>正在读取模型…</option>}
+                {visibleGroups.filter((group) => group.models.length).map(({ id, name, models }) =>
+                  <optgroup key={id} label={name}>
+                    {models.map((model) => <option key={model.id} value={model.id}>
+                      {!filterByProvider && id !== 'free' ? `${name} · ${model.name}` : model.name}
+                    </option>)}
+                  </optgroup>)}
+              </select>
+            </div>
             {Boolean(selectedModel?.attachments?.length) && <button className="icon-button" type="button" title="添加附件" aria-label="添加附件" disabled={reading} onClick={() => fileInput.current?.click()}><Paperclip size={18} /></button>}
             <input type="file" accept={selectedModel?.attachments?.flatMap((type) =>
               type === 'audio' && selectedModel.audioMimeTypes ? selectedModel.audioMimeTypes : [type + '/*']).join(',')} multiple hidden ref={fileInput} onChange={(event) => {

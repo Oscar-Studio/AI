@@ -1,11 +1,17 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ArrowDownRight, ArrowRight, AudioLines, MessageSquare, SunMoon } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, AudioLines, MessageSquare, Monitor, Moon, Sun } from 'lucide-react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 
 const Chat = lazy(() => import('./Chat'))
 const Tts = lazy(() => import('./Tts'))
 const routes = ['home', 'chat', 'tts'] as const
 const themeKey = 'ai_studio_theme'
+const themes = {
+  system: { label: '跟随系统', icon: Monitor, next: 'light' },
+  light: { label: '浅色', icon: Sun, next: 'dark' },
+  dark: { label: '深色', icon: Moon, next: 'system' },
+} as const
+type Theme = keyof typeof themes
 
 function Landing() {
   return <main className="landing" id="main">
@@ -45,10 +51,13 @@ export default function App() {
   const path = pathname.replace(/\/$/, '')
   const page = path === '/chat' ? 'chat' : path === '/tts' ? 'tts' : ['', '/index.html'].includes(path) ? 'home' : 'missing'
   const [visited, setVisited] = useState({ chat: false, tts: false })
-  const [theme, setTheme] = useState('system')
+  const [theme, setTheme] = useState<Theme>('system')
+  const { label, icon: ThemeIcon, next } = themes[theme]
+  const themeButtonLabel = `当前主题为${label}，点击切换到${themes[next].label}`
 
   useEffect(() => {
-    setTheme(document.documentElement.dataset.theme || 'system')
+    const theme = document.documentElement.dataset.theme
+    if (theme === 'light' || theme === 'dark') setTheme(theme)
     const script = document.createElement('script')
     script.src = 'https://api.oscarstudio.cn/user-button.js'
     document.head.append(script)
@@ -72,11 +81,11 @@ export default function App() {
     }
   }, [page])
 
-  function changeTheme(value: string) {
-    setTheme(value)
-    if (value === 'system') delete document.documentElement.dataset.theme
-    else document.documentElement.dataset.theme = value
-    try { localStorage.setItem(themeKey, value) } catch { /* Keep the current choice in memory. */ }
+  function cycleTheme() {
+    setTheme(next)
+    if (next === 'system') delete document.documentElement.dataset.theme
+    else document.documentElement.dataset.theme = next
+    try { localStorage.setItem(themeKey, next) } catch { /* Keep the current choice in memory. */ }
   }
 
   return <>
@@ -88,11 +97,8 @@ export default function App() {
           to={route === 'home' ? '/' : `/${route}/`}>{route === 'home' ? '首页' : route === 'chat' ? 'Chat' : 'TTS'}</NavLink>)}
       </nav>
       <div className="header-actions">
-        <label className="theme-control"><SunMoon size={17} aria-hidden="true" />
-          <select aria-label="主题" value={theme} onChange={(event) => changeTheme(event.target.value)}>
-            <option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
-          </select>
-        </label>
+        <button className="icon-button theme-control" type="button" aria-label={themeButtonLabel} title={themeButtonLabel}
+          onClick={cycleTheme}><ThemeIcon size={19} aria-hidden="true" /></button>
         <div id="userButtonContainer" />
       </div>
     </header>
