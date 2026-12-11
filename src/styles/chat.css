@@ -43,7 +43,7 @@
 .chat-label { display: inline-flex; }
 .quota { padding: .35rem .55rem; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: 650 var(--text-xs) var(--mono); white-space: nowrap; }
 .quota span { font-weight: 400; }
-.mobile-history, .sidebar-expand { display: none; }
+.mobile-history { display: none; }
 
 .chat-scroll { overflow: auto; overscroll-behavior: contain; }
 .transcript { display: flex; flex-direction: column; gap: var(--space-5); max-width: var(--reading); min-height: 100%; margin: auto; padding: var(--space-5) clamp(1rem, 3vw, 2rem); }
@@ -146,17 +146,13 @@
 .edit-dialog .actions { justify-content: flex-end; }
 
 
-/* 侧栏折叠后，主区顶部给一个展开入口（只在桌面出现） */
-@media (min-width: 901px) {
-  .chat-workspace[data-sidebar="collapsed"] .sidebar-expand { display: inline-grid; }
-}
 .history-list .menu { opacity: 0; transition: opacity var(--motion-fast) var(--ease); }
 .history-list li:hover .menu, .history-list li:focus-within .menu, .history-list li.selected .menu { opacity: 1; }
 @media (hover: none) { .history-list .menu { opacity: 1; } }
 
 @media (max-width: 900px) {
   .chat-workspace, .chat-workspace[data-sidebar="collapsed"] { grid-template-columns: minmax(0, 1fr); }
-  .chat-sidebar, .chat-label, .sidebar-collapse { display: none; }
+  .chat-sidebar, .chat-label, .sidebar-toggle { display: none; }
   .mobile-history { display: inline-grid; }
   .chat-header { padding: var(--space-2) var(--space-3); }
 }

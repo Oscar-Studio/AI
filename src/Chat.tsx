@@ -382,10 +382,13 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
     else buckets.set(key, [session])
   }
 
+  const sidebarAction = collapsed ? '展开侧栏' : '收起侧栏'
+  const SidebarIcon = collapsed ? PanelLeftOpen : PanelLeftClose
   const historyList = (searchRef: RefObject<HTMLInputElement | null>) => <>
     <div className="sidebar-head">
       <button type="button" className="button primary sidebar-new" onClick={newChat}><Plus size={17} /><span>新对话</span></button>
-      <button type="button" className="icon-button sidebar-collapse" aria-label="收起侧栏" onClick={() => setCollapsed(true)}><PanelLeftClose size={18} /></button>
+      <button type="button" className="icon-button sidebar-toggle" aria-label={sidebarAction} title={sidebarAction}
+        aria-expanded={!collapsed} onClick={() => setCollapsed((current) => !current)}><SidebarIcon size={18} aria-hidden="true" /></button>
     </div>
     <div className="sidebar-search">
       <Search size={15} aria-hidden="true" />
@@ -443,7 +446,6 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
     <section className="chat-main" aria-label="对话">
       <header className="chat-header"><div>
         <button type="button" className="icon-button mobile-history" aria-label="打开历史" onClick={() => drawer.current?.showModal()}><History size={20} /></button>
-        <button type="button" className="icon-button sidebar-expand" aria-label="展开侧栏" onClick={() => setCollapsed(false)}><PanelLeftOpen size={19} /></button>
         <span className="eyebrow chat-label">CHAT</span><h1>{chat.session?.title || 'AI 对话'}</h1>
       </div>{chat.quota !== null && <span className="quota" title="今日剩余额度">{chat.quota.toLocaleString()} <span>Credits</span></span>}</header>
       <div className="chat-scroll" ref={scroll} onScroll={() => {
