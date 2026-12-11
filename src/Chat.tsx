@@ -13,6 +13,8 @@ import { acceptsAttachment, MODEL_CONFIG, modelPreference, type Model } from './
 import { acceptsSavedAttachment, useChat, type Attachment, type Message, type Session } from './useChat'
 import { useVoiceInput } from './useVoiceInput'
 
+const sidebarStorageKey = 'ai_studio_sidebar'
+
 const examples = [
   '把这段话改得更简洁一些',
   '解释一下什么是量子纠缠',
@@ -211,11 +213,18 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
   const [editError, setEditError] = useState('')
   const [query, setQuery] = useState('')
   const [groupBy, setGroupBy] = useState<'time' | 'model'>('time')
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem(sidebarStorageKey) === 'collapsed' } catch { return false }
+  })
   const selectedModel = (chat.preference.provider === 'free' ? chat.free : MODEL_CONFIG[chat.preference.provider]?.models)
     ?.find((model) => model.id === chat.preference.modelId)
   const busy = Boolean(chat.operation) || Boolean(chat.generation)
   const lastUserId = chat.messages.reduce((last, message) => message.role === 'user' ? message.id : last, '')
+
+  useEffect(() => {
+    try { localStorage.setItem(sidebarStorageKey, collapsed ? 'collapsed' : 'expanded') }
+    catch { /* Keep the sidebar state in memory when storage is unavailable. */ }
+  }, [collapsed])
 
   useEffect(() => {
     if (active && follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
