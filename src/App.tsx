@@ -13,6 +13,8 @@ const themes = {
 } as const
 type Theme = keyof typeof themes
 
+const wave = [10, 18, 30, 22, 44, 62, 38, 72, 54, 86, 60, 34, 48, 66, 40, 52, 28, 20, 12]
+
 function Landing() {
   return <main className="landing" id="main">
     <section className="hero">
@@ -28,19 +30,25 @@ function Landing() {
       <div className="hero-art" aria-hidden="true">
         <span>STUDIO / SIGNAL STUDIES</span>
         <svg viewBox="0 0 420 300" fill="none">
-          <defs><pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="currentColor" opacity=".28"/></pattern></defs>
-          <rect width="420" height="300" fill="url(#dots)"/>
-          <path d="M20 150h380M210 22v256" stroke="currentColor" opacity=".3" strokeDasharray="4 5"/>
-          {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => <ellipse key={n} cx="210" cy="150" rx="126" ry="62" transform={`rotate(${n * 20} 210 150)`} stroke="currentColor" strokeWidth="1.15" opacity={n === 1 ? 1 : .52}/>)}
-          <circle cx="210" cy="150" r="8" fill="currentColor"/>
-          <circle cx="330" cy="177" r="5" fill="currentColor"/>
+          <path d="M40 108h340M40 192h340" stroke="currentColor" opacity=".16" strokeDasharray="2 7" />
+          {wave.map((height, i) => <path key={i} d={`M${70 + i * 15} ${150 - height / 2}v${height}`} stroke="currentColor"
+            strokeWidth={i === 9 ? 1.6 : 1.1} opacity={i === 9 ? 1 : .42} />)}
+          <circle cx="205" cy="107" r="4" fill="currentColor" />
         </svg>
         <span>FIG. 01 <span>TEXT ↔ AUDIO</span></span>
       </div>
     </section>
     <section aria-label="工作台功能" className="feature-list">
-      <Link to="/chat/"><span className="feature-index">01 / CHAT</span><MessageSquare size={22} /><div><h2>多模型对话</h2><p>切换模型，发送文字、图片或音频。登录后可在不同设备继续已有对话。</p></div><ArrowDownRight size={21} /></Link>
-      <Link to="/tts/"><span className="feature-index">02 / TTS</span><AudioLines size={22} /><div><h2>语音合成</h2><p>选择音色、描述想要的声音，或上传样本克隆音色。试听后可下载音频。</p></div><ArrowDownRight size={21} /></Link>
+      <Link to="/chat/"><span className="feature-index">01 / CHAT</span><MessageSquare size={22} /><div>
+        <h2>多模型对话</h2>
+        <p>切换模型，发送文字、图片或音频。登录后可在不同设备继续已有对话。</p>
+        <div className="feature-tags"><span className="chip">多模型</span><span className="chip">图片</span><span className="chip">音频</span><span className="chip">深度思考</span></div>
+      </div><ArrowDownRight size={21} /></Link>
+      <Link to="/tts/"><span className="feature-index">02 / TTS</span><AudioLines size={22} /><div>
+        <h2>语音合成</h2>
+        <p>选择音色、描述想要的声音，或上传样本克隆音色。试听后可下载音频。</p>
+        <div className="feature-tags"><span className="chip">预设音色</span><span className="chip">声音设计</span><span className="chip">音色克隆</span></div>
+      </div><ArrowDownRight size={21} /></Link>
     </section>
     <footer><span>© Oscar Studio</span><a href="https://docs.oscarstudio.cn/ai/AI%20Studio">使用文档 ↗</a></footer>
   </main>

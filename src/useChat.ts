@@ -8,7 +8,10 @@ export type Message = {
   id: string; role: 'user' | 'assistant' | 'system'; content: string
   attachments?: Attachment[]; reasoning?: string; tokens?: number; notice?: string; pending?: boolean
 }
-export type Session = { id: number; title: string; pinned: number; provider?: string; model_id?: string; total_tokens?: number }
+export type Session = {
+  id: number; title: string; pinned: number; provider?: string; model_id?: string; total_tokens?: number
+  message_count?: number; last_message_at?: string; created_at?: string
+}
 type SavedMessage = Omit<Message, 'id' | 'attachments'> & {
   id: number | string; attachments?: Attachment[] | string; is_in_progress?: number; input_tokens?: number; output_tokens?: number
 }
@@ -32,15 +35,6 @@ function initialPreference(): Preference {
 export function acceptsSavedAttachment(model: Model | undefined, { type, url }: Attachment) {
   const mimeType = /^data:([^;,]+)/.exec(url)?.[1] ?? type + '/'
   return mimeType.startsWith(type + '/') && acceptsAttachment(model, mimeType)
-}
-
-function toModelMessage(message: Message, model: Model | undefined) {
-  const { role, content } = message
-  const attachments = message.attachments?.filter((attachment) => acceptsSavedAttachment(model, attachment))
-  if (!attachments?.length) return { role, content }
-  const parts = attachments.map(({ type, url }) => type === 'image'
-    ? { type: 'image_url', image_url: { url } } : { type: 'audio', audio_url: { url } })
-  return { role, content: [{ type: 'text', text: content }, ...parts] }
 }
 
 function fromSaved(message: SavedMessage): Message {
@@ -267,7 +261,7 @@ export function useChat(token: string | null) {
     }
   }
 
-  async function send(content: string, attachments: Attachment[], onAccepted: () => void) {
+  async function send(content: string, attachments: Attachment[], onAccepted: () => void, base: Message[] = messages) {
     if (request.current || generation || !token || !content || !preferenceReady) return
     if (quota !== null && quota <= 0 && selected.provider !== 'free') {
       setError('今日 Credits 已用完。可切换免费模型或明天再试。')
@@ -278,11 +272,11 @@ export function useChat(token: string | null) {
     const assistant: Message = { id: crypto.randomUUID(), role: 'assistant', content: '', pending: true }
     const model = (selected.provider === 'free' ? free : MODEL_CONFIG[selected.provider].models)
       .find((model) => model.id === selected.modelId)
-    const history = messages.filter((message) => !message.pending && (message.role !== 'assistant' || message.content))
+    const history = base.filter((message) => !message.pending)
     setMessages([...history, user, assistant])
     let activeSession = session
     let accepted = false
-    const isNew = messages.length === 0
+    const isNew = base.length === 0
     try {
       if (!activeSession) {
         const { session: created } = await json<{ session: Session }>(sessionsPath, {
@@ -296,7 +290,7 @@ export function useChat(token: string | null) {
       }
       const { messageId, userMessageId } = await json<{ messageId: number | string; userMessageId: number | string }>('/chat', {
         ...payload('POST', {
-          model: selected.modelId, messages: history.map((message) => toModelMessage(message, model)),
+          model: selected.modelId,
           stream: true, delivery: 'subscribe', sessionId: activeSession.id,
           userMessage: { content, attachments: attachments.filter((item) => acceptsSavedAttachment(model, item)) },
           ...(selected.provider !== 'minimax' && { thinking: selected.thinking }),
@@ -319,9 +313,68 @@ export function useChat(token: string | null) {
         void loadSession(activeSession.id)
         return
       }
-      if (!accepted) setMessages(messages)
+      if (!accepted) setMessages(base)
       setError(errorMessage(error))
     } finally { finish(ctrl) }
+  }
+
+
+  // 删单条消息：后端只删 is_in_progress = 0 的行，生成中会回 404。
+  // 删完从服务端重载整段对话，避免本地 seq 与库里的真实顺序漂移。
+  async function deleteMessage(messageId: string) {
+    if (!session || request.current || generation || !/^\d+$/.test(messageId)) return
+    const ctrl = start('open')
+    try {
+      await json(`${sessionsPath}/${session.id}/messages/${messageId}`, { method: 'DELETE', signal: ctrl.signal })
+      const data = await json<SessionData>(`${sessionsPath}/${session.id}`, { signal: ctrl.signal })
+      if (ctrl.signal.aborted) return
+      setSession(data.session)
+      setMessages(data.messages.map(fromSaved))
+      void refresh(lifetime.current?.signal)
+    } catch (error) {
+      if (ctrl.signal.aborted) return
+      setError(errorMessage(error))
+      await reloadQuietly(session.id, ctrl.signal)
+    } finally { finish(ctrl) }
+  }
+
+  // 重发最后一条用户消息：后端从库里装配上下文，所以必须先把旧回答和旧用户消息删掉，
+  // 否则这次发送会在上下文里出现两条一模一样的用户消息。
+  async function resend(messageId: string) {
+    if (!session || request.current || generation || !token) return
+    const index = messages.findIndex((message) => message.id === messageId)
+    const target = messages[index]
+    if (!target || target.role !== 'user') return
+    if (index !== messages.reduce((last, message, at) => message.role === 'user' ? at : last, -1)) return
+    const ctrl = start('open')
+    let base: Message[] = messages
+    try {
+      for (const message of [...messages.slice(index + 1), target]) {
+        if (!/^\d+$/.test(message.id)) continue
+        await json(`${sessionsPath}/${session.id}/messages/${message.id}`, { method: 'DELETE', signal: ctrl.signal })
+      }
+      const data = await json<SessionData>(`${sessionsPath}/${session.id}`, { signal: ctrl.signal })
+      if (ctrl.signal.aborted) return
+      base = data.messages.map(fromSaved)
+      setSession(data.session)
+      setMessages(base)
+    } catch (error) {
+      if (ctrl.signal.aborted) return
+      setError(errorMessage(error))
+      await reloadQuietly(session.id, ctrl.signal)
+      return
+    } finally { finish(ctrl) }
+    await send(target.content, target.attachments ?? [], () => {}, base)
+  }
+
+  // 失败回滚：只把服务端真实状态拉回来，不打断当前错误提示。
+  async function reloadQuietly(sessionId: number, signal: AbortSignal) {
+    try {
+      const data = await json<SessionData>(`${sessionsPath}/${sessionId}`, { signal })
+      if (signal.aborted) return
+      setSession(data.session)
+      setMessages(data.messages.map(fromSaved))
+    } catch { /* 保留当前界面，错误提示已经给出。 */ }
   }
 
   async function updateSession(id: number, action: 'rename' | 'pin' | 'remove', title?: string) {
@@ -341,6 +394,7 @@ export function useChat(token: string | null) {
   return {
     preference: selected, preferenceReady, setPreference, free, freeStatus, reloadFree: () => loadFree(lifetime.current?.signal),
     sessions, session, messages, quota, operation, error, setError, send, newChat, loadSession, updateSession,
+    deleteMessage, resend,
     stop, generation, stopping,
   }
 }

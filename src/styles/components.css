@@ -1,0 +1,93 @@
+/* ---------- Button ---------- */
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: 42px; padding: .6rem .95rem;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--ink);
+  font-weight: 650; text-decoration: none;
+  transition: background var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+}
+.button:hover, .icon-button:hover { background: var(--raised); }
+.button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.button.primary:hover { background: var(--accent-hover); }
+.button.ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
+.button.ghost:hover { background: var(--raised); color: var(--ink); }
+.button.danger { border-color: var(--danger); color: var(--danger); background: transparent; }
+.button.danger:hover { background: var(--danger-soft); }
+.button.small { min-height: 34px; padding: .35rem .65rem; font-size: var(--text-sm); }
+.icon-button {
+  display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  background: transparent; border-color: transparent; border-radius: var(--radius-sm); color: var(--ink-2);
+  transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+}
+.icon-button:hover { color: var(--ink); }
+.icon-button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- Panel ---------- */
+.panel {
+  min-width: 0; padding: clamp(1rem, 3vw, 1.65rem);
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-1);
+}
+
+/* ---------- Field ---------- */
+.field { display: grid; gap: var(--space-2); min-width: 0; font-size: var(--text-sm); color: var(--ink-2); }
+.field > :is(input, textarea, select) { display: block; width: 100%; padding: .6rem; background: var(--canvas); color: var(--ink); }
+.field textarea { resize: vertical; }
+.field small { display: inline; color: var(--muted); }
+
+/* ---------- Chip ---------- */
+.chip {
+  display: inline-flex; align-items: center; gap: .3rem;
+  padding: .2rem .5rem; border: 1px solid var(--hairline); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--ink-2); font-size: var(--text-xs); white-space: nowrap;
+}
+.chip.accent { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+button.chip { transition: background var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease); }
+button.chip:hover { background: var(--raised); border-color: var(--line); }
+
+/* ---------- Segmented ---------- */
+.segmented { display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--raised); border-radius: var(--radius-sm); }
+.segmented > button {
+  flex: 1; min-width: 0; min-height: 34px; padding: .35rem .6rem;
+  border-color: transparent; background: transparent; color: var(--ink-2);
+  font-size: var(--text-sm); white-space: nowrap;
+  transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+}
+.segmented > button:hover { color: var(--ink); }
+.segmented > button[aria-pressed="true"] { background: var(--surface); color: var(--accent); font-weight: 650; box-shadow: var(--shadow-1); }
+
+/* ---------- Menu ---------- */
+.menu { position: relative; }
+.menu-list {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 20;
+  display: grid; gap: 2px; min-width: 9rem; padding: var(--space-1);
+  background: var(--overlay); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow-2);
+}
+.menu-list button {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%;
+  padding: .45rem .6rem; border: 0; background: transparent; border-radius: 6px;
+  font-size: var(--text-sm); text-align: left;
+}
+.menu-list button:hover { background: var(--raised); }
+.menu-list button.danger-text { color: var(--danger); }
+
+/* ---------- EmptyState ---------- */
+.empty-state { display: grid; justify-items: center; gap: var(--space-3); margin: auto 0; text-align: center; color: var(--muted); }
+.empty-state > svg { color: var(--accent); }
+.empty-state h2 { color: var(--ink); font-size: clamp(1.4rem, 3vw, 2.05rem); letter-spacing: -.04em; }
+
+/* ---------- Skeleton ---------- */
+.skeleton { border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--raised), var(--hairline), var(--raised)); background-size: 200% 100%; animation: skeleton 1.2s linear infinite; }
+@keyframes skeleton { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* ---------- 顶栏里的远程登录按钮 ---------- */
+#userButtonContainer .login-register-btn,
+#userButtonContainer .user-avatar-btn { color: var(--ink); background: var(--surface); border: 1px solid var(--line); box-shadow: none; white-space: nowrap; }
+#userButtonContainer .login-register-btn::before { display: none; }
+#userButtonContainer .user-dropdown { background: var(--overlay); color: var(--ink); border-color: var(--line); box-shadow: var(--shadow-2); }
+#userButtonContainer .user-dropdown .user-name,
+#userButtonContainer .user-dropdown-item { color: var(--ink); }
+#userButtonContainer .user-dropdown .user-email { color: var(--muted); }
+#userButtonContainer .user-dropdown-header, #userButtonContainer .user-dropdown-item:hover { background: var(--raised); }
+#userButtonContainer .user-dropdown-divider { background: var(--line); }

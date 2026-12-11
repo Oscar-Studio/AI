@@ -4,22 +4,22 @@ import { api, errorMessage, json, payload, readFile } from './api'
 import ElevenVoices, { type Voice } from './ElevenVoices'
 
 const BUILTIN_EXAMPLES = [
-    { text: '明天就是周五了，真开心！',                          style: '开心' },
-    { text: '哎呀妈呀，这天儿也忒冷了吧！你说这风，嗖嗖的，跟刀子似的，割脸啊！', style: '东北话' },
-    { text: '呢个真係好正啊！食过一次就唔会忘记！',                  style: '粤语' },
-    { text: '晚风吹过长街，灯光照亮回家的路。', style: '唱歌' }
-];
+  { text: '明天就是周五了，真开心！', style: '开心' },
+  { text: '哎呀妈呀，这天儿也忒冷了吧！你说这风，嗖嗖的，跟刀子似的，割脸啊！', style: '东北话' },
+  { text: '呢个真係好正啊！食过一次就唔会忘记！', style: '粤语' },
+  { text: '晚风吹过长街，灯光照亮回家的路。', style: '唱歌' },
+]
 
 const DESIGN_EXAMPLES = [
-    { desc: '活泼开朗的年轻女孩，声音甜美清新',  text: '大家好，我是小美，很高兴认识你们！' },
-    { desc: '沉稳有力的中年男性声音，播音员风格', text: '欢迎收听今天的新闻播报，本期主要内容有…' },
-    { desc: '可爱的小朋友，声音稚嫩纯真',         text: '妈妈，妈妈，我今天在幼儿园画了一幅画！' }
-];
+  { desc: '活泼开朗的年轻女孩，声音甜美清新', text: '大家好，我是小美，很高兴认识你们！' },
+  { desc: '沉稳有力的中年男性声音，播音员风格', text: '欢迎收听今天的新闻播报，本期主要内容有…' },
+  { desc: '可爱的小朋友，声音稚嫩纯真', text: '妈妈，妈妈，我今天在幼儿园画了一幅画！' },
+]
 
 const modes = {
-  builtin: { label: '预设音色', model: 'mimo-v2.5-tts', icon: AudioLines },
-  design: { label: '声音设计', model: 'mimo-v2.5-tts-voicedesign', icon: WandSparkles },
-  clone: { label: '音色克隆', model: 'mimo-v2.5-tts-voiceclone', icon: Mic },
+  builtin: { label: '预设音色', model: 'mimo-v2.5-tts', icon: AudioLines, hint: '直接选用现成音色，可补充语气、语速或方言。' },
+  design: { label: '声音设计', model: 'mimo-v2.5-tts-voicedesign', icon: WandSparkles, hint: '用一句话描述想要的声音，模型据此生成。' },
+  clone: { label: '音色克隆', model: 'mimo-v2.5-tts-voiceclone', icon: Mic, hint: '上传一段样本，克隆成专属音色。' },
 }
 type Mode = keyof typeof modes
 const voices = ['冰糖', '茉莉', '苏打', '白桦', 'Mia', 'Chloe', 'Milo', 'Dean']
@@ -28,7 +28,22 @@ const empty = { text: '', style: '', voice: voices[0] }
 const elevenModel = 'elevenlabs/eleven-v4-turbo'
 type Result = { url: string; name: string; format: 'WAV' | 'MP3' }
 type Response = { choices?: { message?: { audio?: { data?: string } } }[] }
-const waveform = [7, 15, 22, 13, 35, 51, 29, 60, 40, 68, 48, 24, 49, 64, 36, 49, 20, 31, 17, 24, 11]
+const fallbackWaveform = [12, 22, 32, 18, 48, 70, 40, 82, 55, 92, 66, 34, 68, 88, 50, 68, 28, 44, 24, 34, 16]
+const bars = 64
+
+// 真实波形：把解码后的采样切成若干段取峰值；解码失败时由调用方回退到静态条形。
+function peaksOf(buffer: AudioBuffer) {
+  const data = buffer.getChannelData(0)
+  const size = Math.max(1, Math.floor(data.length / bars))
+  const values = Array.from({ length: bars }, (_, index) => {
+    let peak = 0
+    const start = index * size
+    for (let at = start; at < Math.min(start + size, data.length); at++) peak = Math.max(peak, Math.abs(data[at]))
+    return peak
+  })
+  const max = Math.max(...values, 0.0001)
+  return values.map((value) => Math.round(8 + (value / max) * 92))
+}
 
 export default function Tts({ active }: { active: boolean }) {
   const [mode, setMode] = useState<Mode>('builtin')
@@ -37,6 +52,7 @@ export default function Tts({ active }: { active: boolean }) {
   const [elevenVoice, setElevenVoice] = useState<Voice>({ id: 'sarah', name: 'Sarah' })
   const [sample, setSample] = useState<File | null>(null)
   const [result, setResult] = useState<Result | null>(null)
+  const [peaks, setPeaks] = useState<number[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
@@ -48,6 +64,23 @@ export default function Tts({ active }: { active: boolean }) {
   useEffect(() => () => { generation.current?.abort() }, [])
   useEffect(() => () => { if (result) URL.revokeObjectURL(result.url) }, [result])
   useEffect(() => { if (!active) player.current?.pause() }, [active])
+
+  useEffect(() => {
+    if (!result) { setPeaks(null); return }
+    let cancelled = false
+    const context = new AudioContext()
+    void (async () => {
+      try {
+        const buffer = await context.decodeAudioData(await (await fetch(result.url)).arrayBuffer())
+        if (!cancelled) setPeaks(peaksOf(buffer))
+      } catch {
+        if (!cancelled) setPeaks(null)
+      } finally {
+        void context.close().catch(() => {})
+      }
+    })()
+    return () => { cancelled = true }
+  }, [result])
 
   function update(patch: Partial<typeof empty>) {
     setDrafts((old) => ({ ...old, [mode]: { ...old[mode], ...patch } }))
@@ -121,14 +154,14 @@ export default function Tts({ active }: { active: boolean }) {
         <div className="mode-row" role="group" aria-label="语音合成模式">
           {(Object.keys(modes) as Mode[]).map((key) => {
             const Icon = modes[key].icon
-            return <button key={key} type="button" disabled={busy} aria-pressed={mode === key} onClick={() => {
+            return <button key={key} type="button" className="mode-option" disabled={busy} aria-pressed={mode === key} onClick={() => {
               if (mode === key) return
               setMode(key); setResult(null); setError('')
-            }}><Icon size={17} /><span>{modes[key].label}</span></button>
+            }}><strong><Icon size={17} />{modes[key].label}</strong><small>{modes[key].hint}</small></button>
           })}
         </div>
         <div className="section-label"><span>02</span><h2>输入内容</h2></div>
-        {mode === 'builtin' && <label>合成模型<select value={builtinModel} disabled={busy} onChange={(event) => {
+        {mode === 'builtin' && <label className="field">合成模型<select value={builtinModel} disabled={busy} onChange={(event) => {
           setBuiltinModel(event.target.value)
           setResult(null)
           setError('')
@@ -147,31 +180,35 @@ export default function Tts({ active }: { active: boolean }) {
           {sample && <div className="file-preview"><span>{sample.name}</span>
             <button className="icon-button" type="button" disabled={busy} aria-label="移除音频样本" onClick={() => setSample(null)}><X size={17} /></button></div>}
         </div>}
-        {mode === 'design' && <label>声音描述<textarea rows={2} placeholder="例如，语速平稳、声音温和的年轻女性。" value={draft.style}
+        {mode === 'design' && <label className="field">声音描述<textarea rows={2} placeholder="例如，语速平稳、声音温和的年轻女性。" value={draft.style}
           onChange={(event) => update({ style: event.target.value })} /></label>}
-        <label>要合成的文本<textarea rows={5} placeholder={isEleven ? '输入希望朗读的内容，可加入 [whispers] 等情绪标签。' : '输入希望朗读的内容…'} value={draft.text}
+        <label className="field">要合成的文本<textarea rows={5} placeholder={isEleven ? '输入希望朗读的内容，可加入 [whispers] 等情绪标签。' : '输入希望朗读的内容…'} value={draft.text}
           onChange={(event) => update({ text: event.target.value })} />
           <small className="muted count">{(isEleven ? [...draft.text].length : draft.text.length).toLocaleString()}{isEleven ? ' / 10,000' : ''} 字符</small>
         </label>
         {mode !== 'design' && !isEleven && <div className="tts-fields">
-          {mode === 'builtin' && <label>音色<select value={draft.voice} onChange={(event) => update({ voice: event.target.value })}>
+          {mode === 'builtin' && <label className="field">音色<select value={draft.voice} onChange={(event) => update({ voice: event.target.value })}>
             {voices.map((voice) => <option key={voice}>{voice}</option>)}</select></label>}
-          <label>风格指导 <small className="muted">可选</small><input placeholder="例如，轻快地朗读" value={draft.style}
+          <label className="field">风格指导 <small className="muted">可选</small><input placeholder="例如，轻快地朗读" value={draft.style}
             onChange={(event) => update({ style: event.target.value })} /></label>
         </div>}
         {mode === 'builtin' && !isEleven && <div className="tts-suggestions">{styles.map((style) =>
-          <button key={style} type="button" onClick={() => update({ style: [draft.style.trim(), style].filter(Boolean).join(' ') })}>{style}</button>)}</div>}
-        {mode !== 'clone' && !isEleven && <details className="tts-examples"><summary>填入示例</summary><div className="tts-suggestions">
-          {mode === 'builtin'
-            ? BUILTIN_EXAMPLES.map((example) => <button type="button" key={example.style} onClick={() => update(example)}>{example.style}</button>)
-            : DESIGN_EXAMPLES.map((example) => <button type="button" key={example.desc} onClick={() => update({ style: example.desc, text: example.text })}>{example.desc.split('，')[0]}</button>)}
-        </div></details>}
+          <button key={style} type="button" className="chip" onClick={() => update({ style: [draft.style.trim(), style].filter(Boolean).join(' ') })}>{style}</button>)}</div>}
+        {mode !== 'clone' && !isEleven && <div className="tts-examples">
+          <p>填入示例</p>
+          <div className="tts-suggestions">
+            {mode === 'builtin'
+              ? BUILTIN_EXAMPLES.map((example) => <button type="button" className="chip" key={example.style} onClick={() => update(example)}>{example.style}</button>)
+              : DESIGN_EXAMPLES.map((example) => <button type="button" className="chip" key={example.desc} onClick={() => update({ style: example.desc, text: example.text })}>{example.desc.split('，')[0]}</button>)}
+          </div>
+        </div>}
         {error && <p className="danger-text" role="alert">{error}</p>}
         <button className="button primary" disabled={busy}><AudioLines size={17} /> {busy ? '正在生成…' : '生成语音'}</button>
       </form>
       <section className="tts-result panel" aria-label="试听与下载">
         <div className="section-label"><span>03</span><h2>试听与下载</h2></div>
-        <div className="waveform" aria-hidden="true">{waveform.map((height, i) => <span key={i} style={{ height }} />)}</div>
+        <div className={`waveform${result ? '' : ' idle'}`} aria-hidden="true">{(peaks ?? fallbackWaveform).map((height, i) =>
+          <span key={i} style={{ height: `${height}%` }} />)}</div>
         {result ? <div className="result-player">
           <p role="status">音频已生成</p>
           <audio ref={player} controls src={result.url} aria-label="试听生成的语音" />

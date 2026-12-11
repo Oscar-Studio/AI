@@ -1,0 +1,120 @@
+:root {
+  color-scheme: light;
+  /* 画布三层 */
+  --canvas: #f7f2e9;
+  --surface: #fffcf6;
+  --raised: #efe8dc;
+  --overlay: #fffcf6;
+  /* 分隔线：hairline 用于组内，line 用于容器 */
+  --hairline: #e7ddce;
+  --line: #d8cec0;
+  /* 文字：ink 主、ink-2 次级、muted 辅助 */
+  --ink: #29241f;
+  --ink-2: #473f37;
+  --muted: #62594f;
+  /* 强调 */
+  --accent: #a73f19;
+  --accent-hover: #873012;
+  --on-accent: #fff9f2;
+  --accent-soft: #f8e6d9;
+  /* 语义色 */
+  --success: #2c6a47;
+  --warning: #8a5a12;
+  --danger: #a92d33;
+  --danger-soft: #fbe8e4;
+  /* 两级阴影 */
+  --shadow-1: 0 1px 2px #32210f12, 0 10px 28px #32210f0e;
+  --shadow-2: 0 18px 60px #15100c42;
+  --backdrop: #15100c85;
+
+  /* 4px 基准间距 */
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  /* 圆角 */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  /* 四级字号 */
+  --text-xs: .75rem;
+  --text-sm: .875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --leading: 1.65;
+  /* 动效 150–220ms */
+  --motion-fast: 150ms;
+  --motion: 200ms;
+  --ease: cubic-bezier(.2, .7, .3, 1);
+
+  --header: 72px;
+  --sidebar: 280px;
+  --reading: 50rem;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: Inter, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --canvas: #201c19;
+    --surface: #29231f;
+    --raised: #352d27;
+    --overlay: #2f2823;
+    --hairline: #3d342d;
+    --line: #52453b;
+    --ink: #f3eae0;
+    --ink-2: #ded1c5;
+    --muted: #c1b1a4;
+    --accent: #ffab7e;
+    --accent-hover: #ffc39f;
+    --on-accent: #332016;
+    --accent-soft: #422d22;
+    --success: #8fd3a8;
+    --warning: #e3b871;
+    --danger: #ff9d9e;
+    --danger-soft: #3f2626;
+    /* 深色下不用投影，改用边框表达层次 */
+    --shadow-1: 0 0 0 1px #00000038;
+    --shadow-2: 0 0 0 1px #00000059, 0 18px 60px #00000080;
+    --backdrop: #0b0907a6;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #201c19;
+  --surface: #29231f;
+  --raised: #352d27;
+  --overlay: #2f2823;
+  --hairline: #3d342d;
+  --line: #52453b;
+  --ink: #f3eae0;
+  --ink-2: #ded1c5;
+  --muted: #c1b1a4;
+  --accent: #ffab7e;
+  --accent-hover: #ffc39f;
+  --on-accent: #332016;
+  --accent-soft: #422d22;
+  --success: #8fd3a8;
+  --warning: #e3b871;
+  --danger: #ff9d9e;
+  --danger-soft: #3f2626;
+  --shadow-1: 0 0 0 1px #00000038;
+  --shadow-2: 0 0 0 1px #00000059, 0 18px 60px #00000080;
+  --backdrop: #0b0907a6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0ms; --motion: 0ms; }
+  *, *::before, *::after {
+    animation-duration: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
