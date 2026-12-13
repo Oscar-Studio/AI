@@ -5,7 +5,10 @@
   border-bottom: 1px solid var(--line); background: var(--canvas);
 }
 .brand { justify-self: start; display: inline-flex; align-items: center; gap: var(--space-2); text-decoration: none; white-space: nowrap; font-size: 1.05rem; font-weight: 750; }
-.brand img { object-fit: contain; border-radius: 7px; background: #fdf9f4; }
+.brand img { content: var(--brand-icon); }
+.koko { content: var(--brand-koko); }
+.koko-peek { content: var(--brand-peek); }
+@media (max-height: 640px) { .koko { width: 84px; height: 64px; } }
 .site-header nav, .header-actions { display: flex; align-items: center; gap: var(--space-2); }
 .site-header nav a {
   padding: .5rem .8rem; border-radius: var(--radius-sm);

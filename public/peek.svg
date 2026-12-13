@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 130" width="120" height="130" fill="var(--body,#242620)">
+<g transform="translate(8 24) scale(1.04)"><g fill="var(--red,#cc3e20)" transform="rotate(5 50 50)">
+  <circle cx="50" cy="50" r="22.5" fill="none" stroke="var(--red,#cc3e20)" stroke-width="10"/>
+  <path d="M42 3h16v23H42z" transform="rotate(0 50 50)"/>
+  <circle cx="50" cy="10" r="8.5" transform="rotate(40 50 50)"/>
+  <path d="M42 3h16v23H42z" transform="rotate(80 50 50)"/>
+  <path d="M42 3h16v23H42z" transform="rotate(120 50 50)"/>
+  <path d="M42 3h16v23H42z" transform="rotate(160 50 50)"/>
+  <path d="M42 3h16v23H42z" transform="rotate(200 50 50)"/>
+  <path d="M42 3h16v23H42z" transform="rotate(240 50 50)"/>
+  <path d="M42 3h16v23H42z" transform="rotate(280 50 50)"/>
+  <path d="M42 3h16v23H42z" transform="rotate(320 50 50)"/>
+</g>
+</g>
+<path d="M40 45L35 22M59 36L57 16" stroke="var(--body,#242620)" stroke-width="5"/>
+<g fill="#fdfbf2" stroke="var(--body,#242620)" stroke-width="3"><circle cx="35" cy="22" r="10"/><circle cx="57" cy="16" r="10"/></g>
+<g fill="#242620"><circle cx="39" cy="22" r="5"/><circle cx="61" cy="16" r="5"/></g></svg>

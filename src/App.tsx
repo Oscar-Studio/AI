@@ -99,7 +99,7 @@ export default function App() {
   return <>
     <a className="skip" href="#main">跳到主要内容</a>
     <header className="site-header">
-      <Link className="brand" to="/"><img src="/logo.png" alt="" width="28" height="28" /> AI Studio</Link>
+      <Link className="brand" to="/"><img src="/spark.svg" alt="" width="28" height="28" /> AI Studio</Link>
       <nav aria-label="工作台">
         {routes.map((route) => <NavLink key={route} end={route === 'home'} className={page === route ? 'current' : ''}
           to={route === 'home' ? '/' : `/${route}/`}>{route === 'home' ? '首页' : route === 'chat' ? 'Chat' : 'TTS'}</NavLink>)}
@@ -111,7 +111,7 @@ export default function App() {
       </div>
     </header>
     {page === 'home' && <Landing />}
-    {page === 'missing' && <main className="landing" id="main"><h1>找不到此页面</h1><Link to="/">返回首页</Link></main>}
+    {page === 'missing' && <main className="landing empty-state" id="main"><img className="koko-peek" src="/peek.svg" width="84" height="91" alt="" /><h1>找不到此页面</h1><Link to="/">返回首页</Link></main>}
     {(visited.chat || page === 'chat') && <div hidden={page !== 'chat'}><Suspense fallback={<p className="loading">正在打开对话…</p>}><Chat active={page === 'chat'} /></Suspense></div>}
     {(visited.tts || page === 'tts') && <div hidden={page !== 'tts'}><Suspense fallback={<p className="loading">正在打开语音合成…</p>}><Tts active={page === 'tts'} /></Suspense></div>}
   </>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type RefObject } from 'react'
 import {
-  ArrowUp, Copy, History, MessageSquare, Mic, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
+  ArrowUp, Copy, History, Mic, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
   Paperclip, Pin, Plus, RotateCcw, Search, Sparkles, Square, Trash2, X,
 } from 'lucide-react'
 import DOMPurify from 'dompurify'
@@ -462,7 +462,9 @@ function Workspace({ token, active }: { token: string | null; active: boolean })
         if (node) follow.current = node.scrollHeight - node.scrollTop - node.clientHeight < 64
       }}>
         <div className="transcript">
-          {!chat.messages.length && <div className="chat-empty empty-state"><MessageSquare size={30} /><h2>今天想聊些什么？</h2>
+          {!chat.messages.length && <div className="chat-empty empty-state">
+            <img className="koko" src="/koko.svg" width="136" height="103" alt="" style={{ visibility: draft.trim() || attachments.length || voice.status ? 'hidden' : 'visible' }} />
+            <h2>今天想聊些什么？</h2>
             {token ? <div className="example-grid">{examples.map((example) => <button key={example} type="button" className="example-prompt"
               onClick={() => { setDraft(example); composer.current?.focus() }}>{example}</button>)}</div>
               : <a className="button" href={authUrl()}>登录或访客体验 <ArrowUp size={15} /></a>}
